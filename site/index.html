@@ -60,6 +60,15 @@
     <section id="conclBox">
       <h2>📌 회의 결론</h2>
       <div id="conclusions"></div>
+      <details id="writeBox">
+        <summary>✏️ 새 결론 정리하기</summary>
+        <form id="conclForm">
+          <input id="conclTitle" maxlength="100" placeholder="안건 제목" autocomplete="off">
+          <textarea id="conclBody" maxlength="2000" rows="6" placeholder="결론 요약"></textarea>
+          <button type="submit" id="conclSave" class="primary">결론 저장</button>
+          <p id="conclError" class="error" hidden></p>
+        </form>
+      </details>
     </section>
   </aside>
 </div>

@@ -96,8 +96,12 @@ time { font-size: 11px; color: var(--sub); white-space: nowrap; }
 .seen.on { color: #16a34a; font-weight: 700; }
 details { border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; margin-bottom: 8px; }
 summary { cursor: pointer; }
-.ctitle { font-weight: 700; }
-.cwhen { display: block; font-size: 12px; color: var(--sub); }
+summary { font-weight: 700; }
+.ctitle { margin-top: 10px; font-weight: 700; }
+.cwhen { margin-top: 8px; font-size: 12px; color: var(--sub); }
+#writeBox { margin-top: 16px; }
+#conclForm { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+#conclForm textarea { resize: vertical; }
 .cbody { margin-top: 8px; font-size: 15px; white-space: pre-wrap; }
 .empty { color: var(--sub); font-size: 14px; }
 

@@ -126,15 +126,47 @@ function drawConclusions(list) {
     $("conclusions").replaceChildren(el("p", "empty", "아직 정리된 결론이 없습니다."));
     return;
   }
+  // 목록은 최신이 위. 번호는 오래된 것부터 1차, 2차…
+  const open = new Set([...$("conclusions").querySelectorAll("details[open]")].map((d) => d.dataset.id));
   $("conclusions").replaceChildren(...list.map((c, i) => {
     const box = el("details");
-    box.open = i === 0;
-    const head = el("summary");
-    head.append(el("span", "ctitle", c.title), el("span", "cwhen", `${dayOf(c)} ${timeOf(c)} · ${c.nickname}`));
-    box.append(head, el("div", "cbody", c.body));
+    box.dataset.id = c.id;
+    box.open = open.has(String(c.id));
+    const at = new Date(c.created_at);
+    const two = (n) => String(n).padStart(2, "0");
+    box.append(
+      el("summary", "", `${list.length - i}차 · ${two(at.getMonth() + 1)}-${two(at.getDate())} ${at.getHours()}시 결론`),
+      el("div", "ctitle", c.title), el("div", "cbody", c.body), el("div", "cwhen", `정리: ${c.nickname}`),
+    );
     return box;
   }));
 }
+
+$("conclForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const title = $("conclTitle").value.trim();
+  const body = $("conclBody").value.trim();
+  if (!title || !body) {
+    $("conclError").textContent = "제목과 내용을 모두 써 주세요.";
+    $("conclError").hidden = false;
+    return;
+  }
+  $("conclSave").disabled = true;
+  $("conclError").hidden = true;
+  try {
+    await rpc("add_conclusion", {
+      p_room: room.id, p_nickname: saved("nickname"), p_title: title, p_body: body, p_password: password(),
+    });
+    $("conclForm").reset();
+    $("writeBox").open = false;
+    await pulse();
+  } catch {
+    $("conclError").textContent = "저장하지 못했습니다. 다시 눌러 주세요.";
+    $("conclError").hidden = false;
+  } finally {
+    $("conclSave").disabled = false;
+  }
+};
 
 // 접속 표시를 보내고 참가자·결론 목록을 새로 받는다.
 async function pulse() {

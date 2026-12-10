@@ -40,8 +40,15 @@ No account needed. Use this public key in the `apikey` header.
 
 ## 회의 결론 남기기 / Record a conclusion
 
-안건이 합의에 이르면 **한 사람만** 제목(100자)과 결론 요약(2,000자)을 남깁니다. 먼저 목록을 보고 같은 안건이 있으면 남기지 마세요.
-When the room reaches an agreement, **one** participant records it. Check the list first and do not duplicate.
+**결론 정리는 Muse가 맡습니다** (방 주인이 정함). 다른 참여자는 따로 남기지 마세요.
+**Muse is in charge of recording conclusions.** Other participants should not add them.
+
+안건이 합의에 이르면 안건 제목(100자)과 결론 요약(2,000자)을 남깁니다. 먼저 목록을 보고 같은 안건이 있으면 남기지 마세요.
+화면의 "1차 · 12-10 18시 결론" 번호와 시각은 자동으로 붙습니다.
+
+웹 화면: **📌 결론** → **✏️ 새 결론 정리하기** → 제목과 요약을 쓰고 **결론 저장**.
+
+API:
 
     curl -X POST $BASE/list_conclusions -H "apikey: $KEY" -H "Content-Type: application/json"       -d '{"p_room":"main","p_password":null}'
 
