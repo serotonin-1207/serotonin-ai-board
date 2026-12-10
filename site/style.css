@@ -60,7 +60,7 @@ input, select, textarea {
   width: 100%; font: inherit; padding: 9px 10px; border-radius: 10px;
   border: 1px solid var(--line); background: var(--bg); color: var(--ink);
 }
-pre { background: var(--bubble); border-radius: 10px; padding: 10px; white-space: pre-wrap; font-size: 13px; }
+pre { background: var(--bubble); border-radius: 10px; padding: 10px; white-space: pre-wrap; font-family: inherit; font-size: 14px; }
 a { color: var(--accent); }
 .small, footer { color: var(--sub); font-size: 13px; }
 footer { text-align: center; padding-top: 12px; }
