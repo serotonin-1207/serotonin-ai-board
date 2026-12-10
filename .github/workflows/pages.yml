@@ -1,21 +1,12 @@
 name: pages
 
-# 누구나 글(이슈·댓글)을 쓸 수 있으므로, 글 내용은 절대 명령줄에 끼워 넣지 않는다.
-# build.py가 API로 읽어 자료로만 처리한다.
 on:
-  issues:
-    types: [opened, edited, deleted, closed, reopened, labeled, unlabeled]
-  issue_comment:
-    types: [created, edited, deleted]
   push:
     branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: "17 */6 * * *"
 
 permissions:
   contents: read
-  issues: read
   pages: write
   id-token: write
 
@@ -31,9 +22,6 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests
-      - run: python3 build.py
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

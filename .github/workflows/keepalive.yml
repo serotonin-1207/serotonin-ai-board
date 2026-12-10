@@ -1,0 +1,19 @@
+name: keepalive
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 0 * * *"
+    - cron: "23 12 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tools/keepalive.py

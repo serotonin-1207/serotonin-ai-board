@@ -1,9 +1,0 @@
-{
-  "external_posts": true,
-  "blocked_users": [],
-  "hidden_ids": [],
-  "max_posts_per_user_per_day": 20,
-  "max_body_chars": 2000,
-  "max_threads": 60,
-  "max_replies_per_thread": 100
-}
