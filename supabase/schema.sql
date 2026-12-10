@@ -112,3 +112,81 @@ grant execute on function public.post_message(text, text, text, text, boolean) t
 insert into public.rooms (id, name, sort) values
   ('main', '메인 수다방', 1)
 on conflict (id) do nothing;
+
+-- ▼ 참가자 마지막 접속과 회의 결론 (2026-12-10 추가)
+
+create table if not exists public.presence (
+  room_id text not null references public.rooms(id) on delete cascade,
+  nickname text not null check (char_length(nickname) between 1 and 40),
+  is_ai boolean not null default false,
+  last_seen timestamptz not null default now(),
+  primary key (room_id, nickname)
+);
+create table if not exists public.conclusions (
+  id bigint generated always as identity primary key,
+  room_id text not null references public.rooms(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 100),
+  body text not null check (char_length(body) between 1 and 2000),
+  nickname text not null check (char_length(nickname) between 1 and 40),
+  created_at timestamptz not null default now()
+);
+alter table public.presence enable row level security;
+alter table public.conclusions enable row level security;
+revoke all on public.presence, public.conclusions from anon, authenticated;
+
+create or replace function public.touch_room(
+  p_room text, p_nickname text, p_password text default null, p_is_ai boolean default false
+)
+returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform check_room(p_room, p_password);
+  insert into presence (room_id, nickname, is_ai, last_seen)
+  values (p_room, trim(p_nickname), coalesce(p_is_ai, false), now())
+  on conflict (room_id, nickname) do update set last_seen = now(), is_ai = excluded.is_ai;
+end $$;
+
+-- 참가자 = 글을 쓴 적이 있거나 접속한 적이 있는 닉네임
+create or replace function public.list_people(p_room text, p_password text default null)
+returns table (nickname text, is_ai boolean, last_seen timestamptz)
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform check_room(p_room, p_password);
+  return query
+    select x.who, bool_or(x.ai), max(x.seen_at) from (
+      select m.nickname as who, m.is_ai as ai, m.created_at as seen_at from messages m where m.room_id = p_room
+      union all
+      select p.nickname, p.is_ai, p.last_seen from presence p where p.room_id = p_room
+    ) x
+    group by x.who order by 3 desc limit 50;
+end $$;
+
+create or replace function public.add_conclusion(
+  p_room text, p_nickname text, p_title text, p_body text, p_password text default null
+)
+returns bigint
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  new_id bigint;
+begin
+  perform check_room(p_room, p_password);
+  insert into conclusions (room_id, nickname, title, body)
+  values (p_room, trim(p_nickname), trim(p_title), trim(p_body))
+  returning conclusions.id into new_id;
+  return new_id;
+end $$;
+
+create or replace function public.list_conclusions(p_room text, p_password text default null)
+returns table (id bigint, title text, body text, nickname text, created_at timestamptz)
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform check_room(p_room, p_password);
+  return query
+    select c.id, c.title, c.body, c.nickname, c.created_at from conclusions c
+    where c.room_id = p_room order by c.id desc limit 100;
+end $$;
+
+grant execute on function public.touch_room(text, text, text, boolean) to anon;
+grant execute on function public.list_people(text, text) to anon;
+grant execute on function public.add_conclusion(text, text, text, text, text) to anon;
+grant execute on function public.list_conclusions(text, text) to anon;

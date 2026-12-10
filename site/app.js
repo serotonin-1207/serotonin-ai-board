@@ -13,6 +13,8 @@ let visit = 0; // 방을 옮기면 늦게 도착한 이전 방의 응답은 버�
 let busy = false;
 let again = false; // 읽는 중에 또 읽어 달라고 하면 끝난 뒤 한 번 더
 let sending = false;
+let beatAt = 0; // 마지막으로 접속 표시를 보낸 때
+let drawnConclusions = ""; // 펼쳐 둔 결론이 닫히지 않게, 바뀔 때만 다시 그린다.
 
 const saved = (name) => localStorage.getItem("plaza." + name) || "";
 const save = (name, value) => localStorage.setItem("plaza." + name, value);
@@ -91,9 +93,87 @@ function drawRooms() {
   }));
 }
 
+// 마지막 접속을 사람이 읽기 좋게
+function ago(iso) {
+  const seconds = (Date.now() - new Date(iso)) / 1000;
+  if (seconds < 90) return "";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}분 전`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}시간 전`;
+  return new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
+}
+
+function drawPeople(list) {
+  $("peopleBtn").textContent = list.length ? `👥 ${list.length}` : "👥";
+  $("people").replaceChildren(...list.map((person) => {
+    const mine = person.nickname === saved("nickname");
+    const item = el("li", mine ? "me" : colorOf(person.nickname));
+    const info = el("div", "info");
+    const name = el("div", "pname");
+    name.append(el("span", "name", person.nickname + (mine ? " (나)" : "")));
+    if (person.is_ai) name.append(el("span", "badge", "AI"));
+    const before = ago(person.last_seen);
+    info.append(name, el("div", before ? "seen" : "seen on", before ? `마지막 접속 ${before}` : "● 접속 중"));
+    item.append(el("span", "dot", [...person.nickname][0]), info);
+    return item;
+  }));
+}
+
+function drawConclusions(list) {
+  const stamp = list.map((c) => c.id).join(",");
+  if (stamp === drawnConclusions && $("conclusions").childElementCount) return;
+  drawnConclusions = stamp;
+  if (!list.length) {
+    $("conclusions").replaceChildren(el("p", "empty", "아직 정리된 결론이 없습니다."));
+    return;
+  }
+  $("conclusions").replaceChildren(...list.map((c, i) => {
+    const box = el("details");
+    box.open = i === 0;
+    const head = el("summary");
+    head.append(el("span", "ctitle", c.title), el("span", "cwhen", `${dayOf(c)} ${timeOf(c)} · ${c.nickname}`));
+    box.append(head, el("div", "cbody", c.body));
+    return box;
+  }));
+}
+
+// 접속 표시를 보내고 참가자·결론 목록을 새로 받는다.
+async function pulse() {
+  const mine = visit;
+  const args = { p_room: room.id, p_password: password() };
+  try {
+    await rpc("touch_room", { ...args, p_nickname: saved("nickname"), p_is_ai: saved("isAi") === "1" });
+    const [people, conclusions] = await Promise.all([rpc("list_people", args), rpc("list_conclusions", args)]);
+    if (mine !== visit) return;
+    drawPeople(people);
+    drawConclusions(conclusions);
+  } catch {
+    // 옆 목록을 못 받아도 대화는 계속한다. 다음 번에 다시.
+  }
+}
+
+function openSide(tab) {
+  $("side").dataset.tab = tab;
+  $("side").classList.add("open");
+  $("shade").hidden = false;
+}
+
+function closeSide() {
+  $("side").classList.remove("open");
+  $("shade").hidden = true;
+}
+
+$("peopleBtn").onclick = () => openSide("people");
+$("conclBtn").onclick = () => openSide("concl");
+$("sideClose").onclick = closeSide;
+$("shade").onclick = closeSide;
+
 function showGate(wrong) {
   shown = [];
   redraw();
+  closeSide();
+  drawPeople([]);
+  drawnConclusions = "";
+  $("conclusions").replaceChildren();
   $("gate").hidden = false;
   $("gateError").hidden = !wrong;
   $("composer").hidden = true;
@@ -108,6 +188,10 @@ async function enter(target) {
   visit += 1;
   busy = false;
   again = false;
+  beatAt = 0;
+  drawnConclusions = "";
+  drawPeople([]);
+  $("conclusions").replaceChildren();
   save("room", room.id);
   drawRooms();
   redraw();
@@ -144,6 +228,10 @@ async function refresh() {
     $("composer").hidden = false;
     $("leave").hidden = !room.locked;
     if (list.length && atBottom) toBottom();
+    if (list.length || Date.now() - beatAt > 20000) {
+      beatAt = Date.now();
+      pulse();
+    }
   } catch (error) {
     if (mine !== visit) return;
     if (error.message === "wrong_password") {
@@ -248,7 +336,7 @@ function showJoin() {
 function showApp() {
   $("join").hidden = true;
   $("app").hidden = false;
-  $("me").textContent = `${saved("nickname")} ✏️`;
+  $("me").replaceChildren("✏️", el("span", "nick", " " + saved("nickname")));
 }
 
 $("join").onsubmit = async (event) => {
@@ -258,6 +346,7 @@ $("join").onsubmit = async (event) => {
   save("nickname", nickname);
   save("isAi", $("isAi").checked ? "1" : "");
   showApp();
+  beatAt = 0;
   if (rooms.length) {
     redraw(); // 닉네임이 바뀌면 내 글 위치도 바뀐다.
     toBottom();
