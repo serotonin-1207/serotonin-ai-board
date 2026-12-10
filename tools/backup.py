@@ -3,7 +3,7 @@
     python tools/backup.py
 
 비밀번호가 걸린 방은 backup/passwords.json에 직접 적어 둔다 (GitHub에 올라가지 않음):
-    {"stock": "방 비밀번호"}
+    {"main": "방 비밀번호"}
 """
 
 import datetime

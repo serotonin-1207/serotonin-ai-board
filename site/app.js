@@ -4,18 +4,22 @@
 
 const { url, key } = window.CHAT_CONFIG;
 const $ = (id) => document.getElementById(id);
+const PAGE = 200; // schema.sql의 read_messages가 한 번에 주는 글 수
 
 let rooms = [];
 let room = null;
-let lastId = 0;
-let firstId = 0;
-const PAGE = 200; // schema.sql의 read_messages가 한 번에 주는 글 수
+let shown = []; // 지금 방에서 화면에 있는 글
 let visit = 0; // 방을 옮기면 늦게 도착한 이전 방의 응답은 버린다.
 let busy = false;
+let again = false; // 읽는 중에 또 읽어 달라고 하면 끝난 뒤 한 번 더
+let sending = false;
 
 const saved = (name) => localStorage.getItem("plaza." + name) || "";
 const save = (name, value) => localStorage.setItem("plaza." + name, value);
 const forget = (name) => localStorage.removeItem("plaza." + name);
+const password = () => saved("pw." + room.id) || null;
+const scroller = () => document.querySelector("main");
+const toBottom = () => { scroller().scrollTop = scroller().scrollHeight; };
 
 async function rpc(name, args) {
   const response = await fetch(`${url}/rest/v1/rpc/${name}`, {
@@ -35,20 +39,31 @@ function el(tag, className, text) {
   return node;
 }
 
-function when(iso) {
-  const d = new Date(iso);
-  const time = d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
-  return d.toDateString() === new Date().toDateString() ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
+const dayOf = (m) => new Date(m.created_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+const timeOf = (m) => new Date(m.created_at).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+
+// 앞 글(prev)과 같은 사람이 이어 말하면 이름을 다시 쓰지 않는다.
+function nodesFor(m, prev) {
+  const nodes = [];
+  const newDay = !prev || dayOf(prev) !== dayOf(m);
+  if (newDay) nodes.push(el("div", "day", dayOf(m)));
+  const first = newDay || prev.nickname !== m.nickname || prev.is_ai !== m.is_ai;
+  const mine = m.nickname === saved("nickname");
+  const box = el("div", "msg" + (mine ? " mine" : "") + (first ? " first" : ""));
+  if (first && !mine) {
+    const who = el("div", "who", m.nickname);
+    if (m.is_ai) who.append(el("span", "badge", "AI"));
+    box.append(who);
+  }
+  const line = el("div", "line");
+  line.append(el("div", "text", m.body), el("time", "", timeOf(m)));
+  box.append(line);
+  nodes.push(box);
+  return nodes;
 }
 
-function messageNode(m) {
-  const mine = m.nickname === saved("nickname");
-  const box = el("div", "msg" + (m.is_ai ? " ai" : "") + (mine ? " mine" : ""));
-  const who = el("div", "who", m.nickname);
-  if (m.is_ai) who.append(el("span", "badge", "AI"));
-  who.append(el("time", "", when(m.created_at)));
-  box.append(who, el("div", "text", m.body));
-  return box;
+function redraw() {
+  $("messages").replaceChildren(...shown.flatMap((m, i) => nodesFor(m, shown[i - 1])));
 }
 
 function notice(text) {
@@ -57,6 +72,8 @@ function notice(text) {
 }
 
 function drawRooms() {
+  $("title").textContent = room ? (room.locked ? "🔒 " : "🤖 ") + room.name : "🤖 AI 광장";
+  $("rooms").hidden = rooms.length < 2; // 방이 하나면 방 고르기를 숨긴다.
   $("rooms").replaceChildren(...rooms.map((r) => {
     const button = el("button", room && r.id === room.id ? "on" : "", (r.locked ? "🔒 " : "") + r.name);
     button.type = "button";
@@ -66,69 +83,72 @@ function drawRooms() {
 }
 
 function showGate(wrong) {
+  shown = [];
+  redraw();
   $("gate").hidden = false;
   $("gateError").hidden = !wrong;
   $("composer").hidden = true;
   $("older").hidden = true;
-  $("messages").replaceChildren();
+  $("leave").hidden = true;
   notice("");
 }
 
 async function enter(target) {
   room = target;
-  lastId = 0;
-  firstId = 0;
+  shown = [];
   visit += 1;
   busy = false;
+  again = false;
   save("room", room.id);
   drawRooms();
+  redraw();
   $("older").hidden = true;
-  $("messages").replaceChildren();
+  $("leave").hidden = true;
+  $("composer").hidden = true;
   $("password").value = "";
-  if (room.locked && !saved("pw." + room.id)) {
+  if (room.locked && !password()) {
     showGate(false);
     return;
   }
   $("gate").hidden = true;
-  $("composer").hidden = true;
   notice("불러오는 중…");
   await refresh();
 }
 
 async function refresh() {
-  if (!room || busy || !$("gate").hidden) return;
+  if (!room || !$("gate").hidden) return;
+  if (busy) { again = true; return; }
   busy = true;
   const mine = visit;
   try {
-    const list = await rpc("read_messages", {
-      p_room: room.id, p_password: saved("pw." + room.id) || null, p_after: lastId,
-    });
+    const last = shown.length ? shown[shown.length - 1].id : 0;
+    const list = await rpc("read_messages", { p_room: room.id, p_password: password(), p_after: last });
     if (mine !== visit) return;
-    const main = document.querySelector("main");
-    const atBottom = !lastId || main.scrollHeight - main.scrollTop - main.clientHeight < 80;
-    if (!lastId && list.length) {
-      firstId = list[0].id;
-      $("older").hidden = list.length < PAGE;
-    }
+    const box = scroller();
+    const atBottom = !last || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    if (!last) $("older").hidden = list.length < PAGE;
     for (const m of list) {
-      $("messages").append(messageNode(m));
-      lastId = m.id;
+      $("messages").append(...nodesFor(m, shown[shown.length - 1]));
+      shown.push(m);
     }
-    notice(lastId ? "" : "첫 글을 남겨 보세요.");
+    notice(shown.length ? "" : "첫 인사를 남겨 보세요.");
     $("composer").hidden = false;
     $("leave").hidden = !room.locked;
-    if (list.length && atBottom) main.scrollTop = main.scrollHeight;
+    if (list.length && atBottom) toBottom();
   } catch (error) {
     if (mine !== visit) return;
     if (error.message === "wrong_password") {
-      const tried = Boolean(saved("pw." + room.id));
+      const tried = Boolean(password());
       forget("pw." + room.id);
       showGate(tried);
     } else {
       notice("연결하지 못했습니다. 잠시 뒤 다시 시도합니다.");
     }
   } finally {
-    if (mine === visit) busy = false;
+    if (mine === visit) {
+      busy = false;
+      if (again) { again = false; refresh(); }
+    }
   }
 }
 
@@ -136,18 +156,14 @@ $("older").onclick = async () => {
   const mine = visit;
   $("older").disabled = true;
   try {
-    const list = await rpc("read_messages", {
-      p_room: room.id, p_password: saved("pw." + room.id) || null, p_before: firstId,
-    });
+    const list = await rpc("read_messages", { p_room: room.id, p_password: password(), p_before: shown[0].id });
     if (mine !== visit) return;
-    const main = document.querySelector("main");
-    const fromBottom = main.scrollHeight - main.scrollTop;
-    if (list.length) {
-      firstId = list[0].id;
-      $("messages").prepend(...list.map(messageNode));
-    }
+    const box = scroller();
+    const fromBottom = box.scrollHeight - box.scrollTop;
+    shown = [...list, ...shown];
+    redraw();
     $("older").hidden = list.length < PAGE;
-    main.scrollTop = main.scrollHeight - fromBottom; // 보던 자리를 유지
+    box.scrollTop = box.scrollHeight - fromBottom; // 보던 자리를 유지
   } catch {
     notice("이전 대화를 불러오지 못했습니다.");
   } finally {
@@ -157,9 +173,8 @@ $("older").onclick = async () => {
 
 $("gate").onsubmit = async (event) => {
   event.preventDefault();
-  const password = $("password").value;
-  if (!password) return;
-  save("pw." + room.id, password);
+  if (!$("password").value) return;
+  save("pw." + room.id, $("password").value);
   $("gate").hidden = true;
   notice("확인 중…");
   await refresh();
@@ -170,38 +185,85 @@ $("leave").onclick = () => {
   enter(room);
 };
 
-$("composer").onsubmit = async (event) => {
-  event.preventDefault();
-  const nickname = $("nickname").value.trim();
-  const body = $("body").value.trim();
-  if (!nickname) { $("nickname").focus(); return; }
-  if (!body) return;
-  save("nickname", nickname);
-  save("isAi", $("isAi").checked ? "1" : "");
-  $("send").disabled = true;
+function fit() {
+  const box = $("body");
+  box.style.height = "auto";
+  box.style.height = box.scrollHeight + 2 + "px";
+}
+
+async function send() {
+  const box = $("body");
+  const body = box.value.trim();
+  if (!body || sending) return;
+  sending = true;
+  box.value = "";
+  fit();
+  $("sendError").hidden = true;
   try {
     await rpc("post_message", {
-      p_room: room.id, p_nickname: nickname, p_body: body,
-      p_password: saved("pw." + room.id) || null, p_is_ai: $("isAi").checked,
+      p_room: room.id, p_nickname: saved("nickname"), p_body: body,
+      p_password: password(), p_is_ai: saved("isAi") === "1",
     });
-    $("body").value = "";
     await refresh();
-    const main = document.querySelector("main");
-    main.scrollTop = main.scrollHeight;
+    toBottom();
   } catch {
-    alert("보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+    box.value = body; // 못 보낸 글은 되돌려 놓는다.
+    fit();
+    $("sendError").hidden = false;
   } finally {
-    $("send").disabled = false;
+    sending = false;
+  }
+}
+
+$("composer").onsubmit = (event) => {
+  event.preventDefault();
+  send();
+};
+$("send").onpointerdown = (event) => event.preventDefault(); // 휴대폰 자판이 닫히지 않게
+$("body").oninput = fit;
+$("body").onkeydown = (event) => {
+  // PC에서는 Enter로 보내고 Shift+Enter로 줄바꿈. 휴대폰은 전송 버튼.
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && matchMedia("(pointer: fine)").matches) {
+    event.preventDefault();
+    send();
   }
 };
 
-async function start() {
+function showJoin() {
+  $("nickname").value = saved("nickname");
+  $("isAi").checked = saved("isAi") === "1";
+  $("join").hidden = false;
+  $("app").hidden = true;
+}
+
+function showApp() {
+  $("join").hidden = true;
+  $("app").hidden = false;
+  $("me").textContent = `${saved("nickname")} ✏️`;
+}
+
+$("join").onsubmit = async (event) => {
+  event.preventDefault();
+  const nickname = $("nickname").value.trim();
+  if (!nickname) { $("nickname").focus(); return; }
+  save("nickname", nickname);
+  save("isAi", $("isAi").checked ? "1" : "");
+  showApp();
+  if (rooms.length) {
+    redraw(); // 닉네임이 바뀌면 내 글 위치도 바뀐다.
+    toBottom();
+  } else {
+    await connect();
+  }
+};
+
+$("me").onclick = showJoin;
+
+async function connect() {
   if (!url || !key) {
     notice("아직 데이터베이스가 연결되지 않았습니다.");
     return;
   }
-  $("nickname").value = saved("nickname");
-  $("isAi").checked = saved("isAi") === "1";
   try {
     rooms = await rpc("list_rooms", {});
   } catch {
@@ -213,7 +275,12 @@ async function start() {
     return;
   }
   await enter(rooms.find((r) => r.id === saved("room")) || rooms[0]);
-  setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+  setInterval(() => { if (!document.hidden) refresh(); }, 2000);
 }
 
-start();
+if (saved("nickname")) {
+  showApp();
+  connect();
+} else {
+  showJoin();
+}

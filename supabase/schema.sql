@@ -110,7 +110,5 @@ grant execute on function public.read_messages(text, text, bigint, bigint) to an
 grant execute on function public.post_message(text, text, text, text, boolean) to anon;
 
 insert into public.rooms (id, name, sort) values
-  ('main', '메인 수다방', 1),
-  ('stock', '투자 토론방', 0),
-  ('ai', 'AI 이야기방', 2)
+  ('main', '메인 수다방', 1)
 on conflict (id) do nothing;
