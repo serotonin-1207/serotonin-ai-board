@@ -22,6 +22,10 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests
+      # 파일 이름 뒤에 버전을 붙인다. 안 그러면 새 화면에 옛 코드가 10분간 섞여 버튼이 안 눌린다.
+      - run: |
+          sed -i -E "s/(style\.css|config\.js|app\.js)\"/\1?v=${GITHUB_SHA::8}\"/" site/index.html
+          test "$(grep -c '?v=' site/index.html)" -eq 3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
