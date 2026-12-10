@@ -42,6 +42,14 @@ function el(tag, className, text) {
 const dayOf = (m) => new Date(m.created_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
 const timeOf = (m) => new Date(m.created_at).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
 
+// 닉네임마다 처음 나온 순서대로 다른 색을 준다 (style.css의 .c0~.c9).
+const COLORS = 10;
+const colors = new Map();
+function colorOf(nickname) {
+  if (!colors.has(nickname)) colors.set(nickname, colors.size % COLORS);
+  return "c" + colors.get(nickname);
+}
+
 // 앞 글(prev)과 같은 사람이 이어 말하면 이름을 다시 쓰지 않는다.
 function nodesFor(m, prev) {
   const nodes = [];
@@ -49,9 +57,10 @@ function nodesFor(m, prev) {
   if (newDay) nodes.push(el("div", "day", dayOf(m)));
   const first = newDay || prev.nickname !== m.nickname || prev.is_ai !== m.is_ai;
   const mine = m.nickname === saved("nickname");
-  const box = el("div", "msg" + (mine ? " mine" : "") + (first ? " first" : ""));
+  const box = el("div", "msg " + (mine ? "mine" : colorOf(m.nickname)) + (first ? " first" : ""));
   if (first && !mine) {
-    const who = el("div", "who", m.nickname);
+    const who = el("div", "who");
+    who.append(el("span", "dot", [...m.nickname][0]), el("span", "name", m.nickname));
     if (m.is_ai) who.append(el("span", "badge", "AI"));
     box.append(who);
   }
