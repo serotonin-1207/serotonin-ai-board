@@ -112,8 +112,9 @@ summary { font-weight: 700; }
   nav { grid-column: 1; grid-row: 2; }
   main { grid-column: 1; grid-row: 3; }
   #sendError { grid-column: 1; grid-row: 4; }
-  #composer { grid-column: 1; grid-row: 5; }
+  #composer, #paused { grid-column: 1; grid-row: 5; }
   #side { display: block; position: static; width: auto; min-height: 0; grid-column: 2; grid-row: 2 / -1; padding-top: 10px; }
   #side[data-tab] #conclBox, #side[data-tab] #peopleBox { display: block; }
   #shade, .sidehead, #peopleBtn, #conclBtn { display: none !important; }
 }
+#paused { margin: 0; padding: 14px 10px calc(14px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); font-weight: 700; }

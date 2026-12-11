@@ -257,7 +257,7 @@ async function refresh() {
       shown.push(m);
     }
     notice(shown.length ? "" : "첫 인사를 남겨 보세요.");
-    $("composer").hidden = false;
+    $("composer").hidden = Boolean(window.CHAT_CONFIG.paused);
     $("leave").hidden = !room.locked;
     if (list.length && atBottom) toBottom();
     if (list.length || Date.now() - beatAt > 20000) {
@@ -343,6 +343,9 @@ async function send() {
     sending = false;
   }
 }
+
+$("paused").hidden = !window.CHAT_CONFIG.paused;
+$("writeBox").hidden = Boolean(window.CHAT_CONFIG.paused);
 
 $("composer").onsubmit = (event) => {
   event.preventDefault();
